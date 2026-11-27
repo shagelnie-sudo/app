@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سوا | إدارة الصيدلية</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:78px;min-height:100vh}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:22px;font-weight:800;letter-spacing:.5px}
+main{padding:14px;max-width:760px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+input,button{font:inherit}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px}
+label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer}
+.btn.scan{background:var(--acc);color:#2b1b00;width:100%;font-size:18px;padding:16px}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn.bad{background:var(--bad)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:800;color:var(--pri)}
+nav{position:fixed;bottom:0;inset-inline:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;border:0;background:none;padding:14px 4px;font-weight:700;color:var(--mut)}
+nav button.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+.qty{display:flex;gap:6px;align-items:center}
+.qty button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:18px}
+.total{font-size:26px;font-weight:800}
+dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+#reader{width:100%;min-height:260px;background:#000;border-radius:10px;overflow:hidden}
+#toast{position:fixed;top:70px;inset-inline:16px;background:var(--ink);color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:50;display:none}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="app">
+<header><b>سوا</b><span style="font-size:13px;opacity:.85">نسخة تجريبية · البيانات على هذا الجهاز</span></header>
+<main>
+  <section id="t-pos">
+    <button class="btn scan" id="posScan">📷 امسح باركود للبيع</button>
+    <div class="row" style="margin-top:8px"><input id="manual" inputmode="numeric" placeholder="أو اكتب الباركود يدوياً" style="margin:0"><button class="btn ghost" id="manualGo">إضافة</button></div>
+    <div id="cart" style="margin-top:12px"></div>
+    <div class="card row"><div><div class="mut">الإجمالي</div><div class="total" id="tot">0</div></div><button class="btn" id="pay">إتمام البيع</button></div>
+  </section>
+  <section id="t-prod" class="hide">
+    <button class="btn scan" id="prodScan">📷 امسح باركود لإدخال/تعديل السعر</button>
+    <div class="row" style="margin:10px 0"><input id="q" placeholder="بحث بالاسم أو الباركود" style="margin:0"><button class="btn ghost" id="newP" style="white-space:nowrap">+ يدوي</button></div>
+    <div id="plist"></div>
+  </section>
+  <section id="t-sales" class="hide"><div id="slist"></div>
+    <button class="btn bad" id="wipe" style="width:100%;margin-top:14px">مسح كل بيانات التجربة</button></section>
+</main>
+<nav><button data-t="pos" class="on">البيع</button><button data-t="prod">المنتجات</button><button data-t="sales">الفواتير</button></nav>
+</div>
+
+<dialog id="scanD">
+  <div id="reader"></div>
+  <p class="mut" style="margin:8px 0">وجّه الكاميرا نحو الباركود</p>
+  <button class="btn ghost" id="scanX" style="width:100%">إغلاق</button>
+</dialog>
+
+<dialog id="pD">
+  <h3 id="pTitle">منتج</h3>
+  <label>الاسم</label><input id="pName">
+  <label>الباركود</label><input id="pCode" inputmode="numeric">
+  <label>سعر البيع (SDG)</label><input id="pPrice" type="number" inputmode="decimal" min="0">
+  <label>الكمية في المخزون</label><input id="pStock" type="number" inputmode="numeric" min="0">
+  <div class="row" style="margin-top:16px"><button class="btn" id="pSave" style="flex:1">حفظ</button><button class="btn ghost" id="pCancel">إلغاء</button></div>
+  <button class="btn bad hide" id="pDel" style="width:100%;margin-top:8px">حذف المنتج</button>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+const CURRENCY="SDG", KEY="sawa_trial_v1";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number(n||0).toLocaleString("en");
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let db; try{db=JSON.parse(localStorage.getItem(KEY))}catch(_){}
+db=db||{meds:[],sales:[],hist:[]};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(_){toast("تعذر الحفظ على الجهاز")}};
+let cart=[],editing=null,scanner=null;
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2600)}
+const byCode=c=>db.meds.find(m=>m.barcode===c);
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  ["pos","prod","sales"].forEach(t=>$("#t-"+t).classList.toggle("hide",t!==b.dataset.t));
+  if(b.dataset.t==="sales")renderSales();
+});
+
+// ---- الماسح ----
+async function openScanner(onCode,continuous){
+  $("#scanD").showModal();
+  let last="",lastT=0;
+  scanner=new Html5Qrcode("reader");
+  try{
+    await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:260,height:140}},code=>{
+      const now=Date.now(); if(code===last&&now-lastT<1800)return; last=code;lastT=now;
+      if(navigator.vibrate)navigator.vibrate(60);
+      if(!continuous)closeScanner();
+      onCode(code);
+    },()=>{});
+  }catch(e){closeScanner();toast("تعذر فتح الكاميرا. اسمح بالكاميرا، واستخدم رابط HTTPS أو localhost.")}
+}
+async function closeScanner(){
+  try{if(scanner){await scanner.stop();scanner.clear()}}catch(_){}
+  scanner=null; if($("#scanD").open)$("#scanD").close();
+}
+$("#scanX").onclick=closeScanner; $("#scanD").addEventListener("cancel",closeScanner);
+
+// ---- المنتجات ----
+function renderProducts(){
+  const q=$("#q").value.trim().toLowerCase();
+  const list=db.meds.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.barcode||"").includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"ar"));
+  $("#plist").innerHTML=list.length?list.map(m=>`<div class="card row" data-id="${esc(m.id)}" style="cursor:pointer"><div><b>${esc(m.name)}</b><div class="mut">${esc(m.barcode||"بدون باركود")} · المخزون ${fmt(m.stock)}</div></div><div class="price">${fmt(m.salePrice)}</div></div>`).join(""):`<p class="mut" style="text-align:center;padding:24px">لا توجد منتجات. امسح باركود لإضافة أول منتج.</p>`;
+}
+$("#q").oninput=renderProducts;
+$("#plist").onclick=e=>{const c=e.target.closest("[data-id]");if(c)openProduct(db.meds.find(m=>m.id===c.dataset.id))};
+$("#prodScan").onclick=()=>openScanner(code=>openProduct(byCode(code)||{barcode:code}),false);
+$("#newP").onclick=()=>openProduct({});
+function openProduct(m){
+  editing=m.id||null;
+  $("#pTitle").textContent=editing?"تعديل منتج":"منتج جديد";
+  $("#pName").value=m.name||"";$("#pCode").value=m.barcode||"";
+  $("#pPrice").value=m.salePrice??"";$("#pStock").value=m.stock??0;
+  $("#pDel").classList.toggle("hide",!editing);
+  $("#pD").showModal(); setTimeout(()=>(m.name?$("#pPrice"):$("#pName")).focus(),150);
+}
+$("#pCancel").onclick=()=>$("#pD").close();
+$("#pSave").onclick=()=>{
+  const name=$("#pName").value.trim(),barcode=$("#pCode").value.trim();
+  const price=parseFloat($("#pPrice").value),stock=parseInt($("#pStock").value||"0",10);
+  if(!name)return toast("اكتب اسم المنتج");
+  if(!(price>=0))return toast("اكتب سعراً صحيحاً");
+  if(!(stock>=0))return toast("المخزون غير صحيح");
+  const dup=barcode&&db.meds.find(x=>x.barcode===barcode&&x.id!==editing);
+  if(dup)return toast("هذا الباركود مسجل للمنتج: "+dup.name);
+  let m=editing&&db.meds.find(x=>x.id===editing);
+  const oldPrice=m?m.salePrice:null;
+  if(!m){m={id:uid(),createdAt:Date.now()};db.meds.push(m)}
+  Object.assign(m,{name,barcode:barcode||null,salePrice:price,stock,currency:CURRENCY,updatedAt:Date.now()});
+  if(oldPrice!==price)db.hist.push({medicineId:m.id,name,previousPrice:oldPrice,newPrice:price,reason:"إدخال يدوي",changedAt:Date.now()});
+  save();$("#pD").close();renderProducts();renderCart();toast("تم الحفظ");
+};
+$("#pDel").onclick=()=>{
+  if(!editing||!confirm("حذف هذا المنتج؟ لن تتأثر الفواتير السابقة."))return;
+  db.meds=db.meds.filter(m=>m.id!==editing);save();$("#pD").close();renderProducts();renderCart();toast("تم الحذف");
+};
+
+// ---- البيع ----
+function addByCode(code){
+  const m=byCode(code);
+  if(!m){closeScanner();if(confirm("باركود غير مسجل. تريد إضافته كمنتج جديد؟"))openProduct({barcode:code});return}
+  const it=cart.find(i=>i.id===m.id);
+  if((m.stock||0)<=(it?it.qty:0))return toast("المخزون غير كافٍ: "+m.name);
+  it?it.qty++:cart.push({id:m.id,qty:1});
+  renderCart();toast("أُضيف: "+m.name);
+}
+$("#posScan").onclick=()=>openScanner(addByCode,true);
+$("#manualGo").onclick=()=>{const c=$("#manual").value.trim();if(c){addByCode(c);$("#manual").value=""}};
+function renderCart(){
+  cart=cart.filter(i=>db.meds.some(m=>m.id===i.id));
+  let total=0;
+  $("#cart").innerHTML=cart.length?cart.map(i=>{
+    const m=db.meds.find(x=>x.id===i.id);total+=m.salePrice*i.qty;
+    return `<div class="card row"><div><b>${esc(m.name)}</b><div class="mut">${fmt(m.salePrice)} × ${i.qty}</div></div><div class="qty"><button data-a="-" data-id="${esc(i.id)}">−</button><b>${i.qty}</b><button data-a="+" data-id="${esc(i.id)}">+</button></div></div>`;
+  }).join(""):`<p class="mut" style="text-align:center;padding:24px">السلة فارغة. امسح الباركود لإضافة منتجات.</p>`;
+  $("#tot").textContent=fmt(total)+" "+CURRENCY;$("#pay").disabled=!cart.length;
+}
+$("#cart").onclick=e=>{
+  const b=e.target.closest("button[data-a]");if(!b)return;
+  const it=cart.find(i=>i.id===b.dataset.id),m=db.meds.find(x=>x.id===b.dataset.id);
+  if(b.dataset.a==="+"){if(it.qty>=(m.stock||0))return toast("المخزون غير كافٍ");it.qty++}
+  else{it.qty--;if(it.qty<=0)cart=cart.filter(i=>i!==it)}
+  renderCart();
+};
+$("#pay").onclick=()=>{
+  if(!cart.length)return;
+  for(const i of cart){const m=db.meds.find(x=>x.id===i.id);if((m.stock||0)<i.qty)return toast("المخزون غير كافٍ: "+m.name)}
+  const lines=cart.map(i=>{const m=db.meds.find(x=>x.id===i.id);m.stock-=i.qty;m.updatedAt=Date.now();
+    return{medicineId:m.id,name:m.name,barcode:m.barcode,qty:i.qty,unitPrice:m.salePrice}});   // السعر وقت البيع محفوظ في الفاتورة
+  const total=lines.reduce((s,l)=>s+l.qty*l.unitPrice,0);
+  db.sales.push({id:uid(),lines,total,currency:CURRENCY,createdAt:Date.now()});
+  save();cart=[];renderCart();renderProducts();toast("تم البيع: "+fmt(total)+" "+CURRENCY);
+};
+
+// ---- الفواتير ----
+function renderSales(){
+  const s=[...db.sales].reverse().slice(0,30);
+  $("#slist").innerHTML=s.length?s.map(x=>`<div class="card"><div class="row"><b class="price">${fmt(x.total)} ${esc(x.currency)}</b><span class="mut">${esc(new Date(x.createdAt).toLocaleString("ar-EG"))}</span></div><div class="mut">${x.lines.map(l=>esc(l.name)+" ×"+l.qty+" @"+fmt(l.unitPrice)).join(" ، ")}</div></div>`).join(""):`<p class="mut" style="text-align:center;padding:24px">لا توجد فواتير بعد.</p>`;
+}
+$("#wipe").onclick=()=>{if(confirm("مسح كل المنتجات والفواتير من هذا الجهاز؟")){db={meds:[],sales:[],hist:[]};save();cart=[];renderProducts();renderCart();renderSales()}};
+renderProducts();renderCart();
+</script>
+</body>
+</html>
