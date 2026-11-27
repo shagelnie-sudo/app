@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سوا | إدارة الصيدلية</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF4F2;--card:#fff;--ink:#12302E;--mut:#62807C;--pri:#0F5C5A;--pri2:#0B4543;--acc:#E8A33D;--bad:#B3392F;--line:#D5E3DF}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:78px;min-height:100vh}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:22px;font-weight:800;letter-spacing:.5px}
+main{padding:14px;max-width:760px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+input,button{font:inherit}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px}
+label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer}
+.btn.scan{background:var(--acc);color:#2b1b00;width:100%;font-size:18px;padding:16px}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn.bad{background:var(--bad)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mut{color:var(--mut);font-size:14px}
+.price{font-weight:800;color:var(--pri)}
+nav{position:fixed;bottom:0;inset-inline:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;border:0;background:none;padding:14px 4px;font-weight:700;color:var(--mut)}
+nav button.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+.qty{display:flex;gap:6px;align-items:center}
+.qty button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:18px}
+.total{font-size:26px;font-weight:800}
+dialog{border:0;border-radius:14px;padding:16px;width:min(92vw,420px);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+#reader{width:100%;min-height:260px;background:#000;border-radius:10px;overflow:hidden}
+#toast{position:fixed;top:70px;inset-inline:16px;background:var(--ink);color:#fff;padding:12px;border-radius:10px;text-align:center;z-index:50;display:none}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<section id="login" style="padding:40px 18px;max-width:420px;margin:auto">
+  <h1 style="font-size:44px;color:var(--pri);font-weight:800">سوا</h1>
+  <p class="mut">إدارة حسابات الصيدلية والبيع بالباركود</p>
+  <div class="card" style="margin-top:20px">
+    <label>البريد الإلكتروني</label><input id="em" type="email" autocomplete="username">
+    <label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:14px"><button class="btn" id="bIn" style="flex:1">دخول</button><button class="btn ghost" id="bUp" style="flex:1">حساب جديد</button></div>
+    <p id="lerr" style="color:var(--bad);margin-top:10px;font-size:14px"></p>
+  </div>
+</section>
+
+<div id="app" class="hide">
+<header><b>سوا</b><button class="btn ghost" id="bOut" style="color:#fff;border-color:#fff;padding:6px 12px">خروج</button></header>
+<main>
+  <section id="t-pos">
+    <button class="btn scan" id="posScan">📷 امسح باركود للبيع</button>
+    <div id="cart" style="margin-top:12px"></div>
+    <div class="card row"><div><div class="mut">الإجمالي</div><div class="total" id="tot">0</div></div><button class="btn" id="pay">إتمام البيع</button></div>
+  </section>
+  <section id="t-prod" class="hide">
+    <button class="btn scan" id="prodScan">📷 امسح باركود لإدخال/تعديل السعر</button>
+    <div class="row" style="margin:10px 0"><input id="q" placeholder="بحث بالاسم أو الباركود" style="margin:0"><button class="btn ghost" id="newP" style="white-space:nowrap">+ يدوي</button></div>
+    <div id="plist"></div>
+  </section>
+  <section id="t-sales" class="hide"><div id="slist"></div></section>
+</main>
+<nav><button data-t="pos" class="on">البيع</button><button data-t="prod">المنتجات</button><button data-t="sales">الفواتير</button></nav>
+</div>
+
+<dialog id="scanD">
+  <div id="reader"></div>
+  <p class="mut" id="scanHint" style="margin:8px 0">وجّه الكاميرا نحو الباركود</p>
+  <button class="btn ghost" id="scanX" style="width:100%">إغلاق</button>
+</dialog>
+
+<dialog id="pD">
+  <h3 id="pTitle">منتج</h3>
+  <label>الاسم</label><input id="pName">
+  <label>الباركود</label><input id="pCode" inputmode="numeric">
+  <label>سعر البيع (SDG)</label><input id="pPrice" type="number" inputmode="decimal" min="0">
+  <label>الكمية في المخزون</label><input id="pStock" type="number" inputmode="numeric" min="0">
+  <div class="row" style="margin-top:16px"><button class="btn" id="pSave" style="flex:1">حفظ</button><button class="btn ghost" id="pCancel">إلغاء</button></div>
+  <button class="btn bad hide" id="pDel" style="width:100%;margin-top:8px">حذف المنتج</button>
+</dialog>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+// ===== الإعدادات: ضع بيانات مشروع Firebase هنا (Project settings > Web app) =====
+const FIREBASE_CONFIG = {
+  apiKey: "PUT_API_KEY", authDomain: "PUT_PROJECT.firebaseapp.com", projectId: "PUT_PROJECT_ID", appId: "PUT_APP_ID"
+};
+const CURRENCY = "SDG";
+// ================================================================================
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth(), db = firebase.firestore();
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("en");
+let uid = null, meds = [], cart = [], editing = null, scanner = null, busy = false;
+const col = n => db.collection("pharmacies").doc(uid).collection(n);
+
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2600)}
+
+// ---------- الدخول ----------
+const authErr = e => ({"auth/invalid-credential":"البريد أو كلمة المرور غير صحيحة","auth/email-already-in-use":"البريد مستخدم من قبل","auth/weak-password":"كلمة المرور قصيرة (6 أحرف على الأقل)","auth/invalid-email":"البريد غير صالح","auth/network-request-failed":"لا يوجد اتصال بالإنترنت"}[e.code] || "تعذر الدخول: " + e.code);
+$("#bIn").onclick = () => auth.signInWithEmailAndPassword($("#em").value.trim(), $("#pw").value).catch(e => $("#lerr").textContent = authErr(e));
+$("#bUp").onclick = () => auth.createUserWithEmailAndPassword($("#em").value.trim(), $("#pw").value).catch(e => $("#lerr").textContent = authErr(e));
+$("#bOut").onclick = () => auth.signOut();
+let unsub = null;
+auth.onAuthStateChanged(u => {
+  uid = u ? u.uid : null;
+  $("#login").classList.toggle("hide", !!u);
+  $("#app").classList.toggle("hide", !u);
+  if (unsub) { unsub(); unsub = null; }
+  if (u) {
+    unsub = col("medicines").orderBy("name").onSnapshot(s => { meds = s.docs.map(d => ({ id: d.id, ...d.data() })); renderProducts(); },
+      e => toast("تعذر تحميل المنتجات: " + e.code));
+    loadSales();
+  } else { meds = []; cart = []; }
+});
+
+// ---------- التبويبات ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["pos", "prod", "sales"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  if (b.dataset.t === "sales") loadSales();
+});
+
+// ---------- الماسح (كاميرا الهاتف) ----------
+async function openScanner(onCode, continuous) {
+  $("#scanD").showModal();
+  let last = "", lastT = 0;
+  scanner = new Html5Qrcode("reader");
+  try {
+    await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 140 } }, code => {
+      const now = Date.now();
+      if (code === last && now - lastT < 1800) return;
+      last = code; lastT = now;
+      if (navigator.vibrate) navigator.vibrate(60);
+      if (!continuous) closeScanner();
+      onCode(code);
+    }, () => {});
+  } catch (e) {
+    closeScanner();
+    toast("تعذر فتح الكاميرا. اسمح بالوصول للكاميرا (يتطلب اتصال HTTPS).");
+  }
+}
+async function closeScanner() {
+  try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (_) {}
+  scanner = null;
+  if ($("#scanD").open) $("#scanD").close();
+}
+$("#scanX").onclick = closeScanner;
+$("#scanD").addEventListener("cancel", closeScanner);
+const byCode = c => meds.find(m => m.barcode === c);
+
+// ---------- المنتجات ----------
+function renderProducts() {
+  const q = $("#q").value.trim().toLowerCase();
+  const list = meds.filter(m => !q || (m.name || "").toLowerCase().includes(q) || (m.barcode || "").includes(q));
+  $("#plist").innerHTML = list.length ? list.map(m => `<div class="card row" data-id="${esc(m.id)}" style="cursor:pointer">
+    <div><b>${esc(m.name)}</b><div class="mut">${esc(m.barcode || "بدون باركود")} · المخزون ${fmt(m.stock)}</div></div>
+    <div class="price">${fmt(m.salePrice)}</div></div>`).join("")
+    : `<p class="mut" style="text-align:center;padding:24px">لا توجد منتجات. امسح باركود لإضافة أول منتج.</p>`;
+  $("#cart") && renderCart();
+}
+$("#q").oninput = renderProducts;
+$("#plist").onclick = e => { const c = e.target.closest("[data-id]"); if (c) openProduct(meds.find(m => m.id === c.dataset.id)); };
+$("#prodScan").onclick = () => openScanner(code => { const m = byCode(code); openProduct(m || { barcode: code }); }, false);
+$("#newP").onclick = () => openProduct({});
+function openProduct(m) {
+  editing = m.id || null;
+  $("#pTitle").textContent = editing ? "تعديل منتج" : "منتج جديد";
+  $("#pName").value = m.name || ""; $("#pCode").value = m.barcode || "";
+  $("#pPrice").value = m.salePrice ?? ""; $("#pStock").value = m.stock ?? 0;
+  $("#pDel").classList.toggle("hide", !editing);
+  $("#pD").showModal();
+  setTimeout(() => (m.name ? $("#pPrice") : $("#pName")).focus(), 150);
+}
+$("#pCancel").onclick = () => $("#pD").close();
+$("#pSave").onclick = async () => {
+  if (busy) return;
+  const name = $("#pName").value.trim(), barcode = $("#pCode").value.trim();
+  const price = parseFloat($("#pPrice").value), stock = parseInt($("#pStock").value || "0", 10);
+  if (!name) return toast("اكتب اسم المنتج");
+  if (!(price >= 0)) return toast("اكتب سعراً صحيحاً");
+  if (!(stock >= 0)) return toast("المخزون غير صحيح");
+  const dup = barcode && meds.find(x => x.barcode === barcode && x.id !== editing);
+  if (dup) return toast("هذا الباركود مسجل للمنتج: " + dup.name);
+  busy = true;
+  try {
+    const old = editing ? meds.find(x => x.id === editing) : null;
+    const ref = editing ? col("medicines").doc(editing) : col("medicines").doc();
+    const batch = db.batch();
+    const ts = firebase.firestore.FieldValue.serverTimestamp();
+    batch.set(ref, { name, barcode: barcode || null, salePrice: price, stock, currency: CURRENCY, updatedAt: ts, ...(old ? {} : { createdAt: ts }) }, { merge: true });
+    if (!old || old.salePrice !== price) {
+      batch.set(col("salePriceHistory").doc(), { medicineId: ref.id, name, previousPrice: old ? old.salePrice : null, newPrice: price, reason: "إدخال يدوي", changedAt: ts });
+    }
+    await batch.commit();
+    $("#pD").close(); toast("تم الحفظ");
+  } catch (e) { toast("تعذر الحفظ: " + e.code); } finally { busy = false; }
+};
+$("#pDel").onclick = async () => {
+  if (!editing || !confirm("حذف هذا المنتج؟ لن تتأثر الفواتير السابقة.")) return;
+  try { await col("medicines").doc(editing).delete(); $("#pD").close(); toast("تم الحذف"); } catch (e) { toast("تعذر الحذف: " + e.code); }
+};
+
+// ---------- البيع ----------
+$("#posScan").onclick = () => openScanner(code => {
+  const m = byCode(code);
+  if (!m) { closeScanner(); if (confirm("باركود غير مسجل. تريد إضافته كمنتج جديد؟")) openProduct({ barcode: code }); return; }
+  if ((m.stock || 0) <= (cart.find(i => i.id === m.id)?.qty || 0)) return toast("المخزون غير كافٍ: " + m.name);
+  const it = cart.find(i => i.id === m.id);
+  it ? it.qty++ : cart.push({ id: m.id, qty: 1 });
+  renderCart(); toast("أُضيف: " + m.name);
+}, true);
+function renderCart() {
+  cart = cart.filter(i => meds.some(m => m.id === i.id));
+  let total = 0;
+  $("#cart").innerHTML = cart.length ? cart.map(i => {
+    const m = meds.find(x => x.id === i.id); total += m.salePrice * i.qty;
+    return `<div class="card row"><div><b>${esc(m.name)}</b><div class="mut">${fmt(m.salePrice)} × ${i.qty}</div></div>
+      <div class="qty"><button data-a="-" data-id="${esc(i.id)}">−</button><b>${i.qty}</b><button data-a="+" data-id="${esc(i.id)}">+</button></div></div>`;
+  }).join("") : `<p class="mut" style="text-align:center;padding:24px">السلة فارغة. امسح الباركود لإضافة منتجات.</p>`;
+  $("#tot").textContent = fmt(total) + " " + CURRENCY;
+  $("#pay").disabled = !cart.length;
+}
+$("#cart").onclick = e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const it = cart.find(i => i.id === b.dataset.id), m = meds.find(x => x.id === b.dataset.id);
+  if (b.dataset.a === "+") { if (it.qty >= (m.stock || 0)) return toast("المخزون غير كافٍ"); it.qty++; } else { it.qty--; if (it.qty <= 0) cart = cart.filter(i => i !== it); }
+  renderCart();
+};
+$("#pay").onclick = async () => {
+  if (busy || !cart.length) return;
+  busy = true; $("#pay").disabled = true;
+  try {
+    const sale = await db.runTransaction(async tx => {
+      const refs = cart.map(i => col("medicines").doc(i.id));
+      const snaps = await Promise.all(refs.map(r => tx.get(r)));
+      const lines = []; let total = 0;
+      snaps.forEach((s, k) => {
+        if (!s.exists) throw new Error("منتج محذوف");
+        const d = s.data(), q = cart[k].qty;
+        if ((d.stock || 0) < q) throw new Error("المخزون غير كافٍ: " + d.name);
+        lines.push({ medicineId: s.id, name: d.name, barcode: d.barcode || null, qty: q, unitPrice: d.salePrice });   // السعر وقت البيع يُحفظ في الفاتورة
+        total += d.salePrice * q;
+        tx.update(refs[k], { stock: d.stock - q, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      });
+      tx.set(col("sales").doc(), { lines, total, currency: CURRENCY, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      return total;
+    });
+    cart = []; renderCart(); loadSales(); toast("تم البيع: " + fmt(sale) + " " + CURRENCY);
+  } catch (e) { toast(e.message || "تعذر إتمام البيع"); } finally { busy = false; renderCart(); }
+};
+
+// ---------- الفواتير ----------
+async function loadSales() {
+  if (!uid) return;
+  try {
+    const s = await col("sales").orderBy("createdAt", "desc").limit(30).get();
+    $("#slist").innerHTML = s.empty ? `<p class="mut" style="text-align:center;padding:24px">لا توجد فواتير بعد.</p>` : s.docs.map(d => {
+      const x = d.data(), t = x.createdAt ? x.createdAt.toDate().toLocaleString("ar-EG") : "";
+      return `<div class="card"><div class="row"><b class="price">${fmt(x.total)} ${esc(x.currency)}</b><span class="mut">${esc(t)}</span></div>
+        <div class="mut">${x.lines.map(l => esc(l.name) + " ×" + l.qty + " @" + fmt(l.unitPrice)).join(" ، ")}</div></div>`;
+    }).join("");
+  } catch (e) { $("#slist").innerHTML = `<p class="mut">تعذر تحميل الفواتير: ${esc(e.code)}</p>`; }
+}
+renderCart();
+</script>
+</body>
+</html>
